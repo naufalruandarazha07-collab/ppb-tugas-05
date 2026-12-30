@@ -1,9 +1,16 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
 
 import 'tugas.dart';
+import 'tugas_provider.dart';
 import 'form_page.dart';
 
-void main() => runApp(const MyApp());
+void main() => runApp(
+  ChangeNotifierProvider(
+    create: (_) => TugasProvider()..muat(),
+    child: const MyApp(),
+  ),
+);
 
 class MyApp extends StatelessWidget {
   const MyApp({super.key});
@@ -14,57 +21,62 @@ class MyApp extends StatelessWidget {
   }
 }
 
-class HomePage extends StatefulWidget {
+class HomePage extends StatelessWidget {
   const HomePage({super.key});
 
-  @override
-  State<HomePage> createState() => _HomePageState();
-}
-
-class _HomePageState extends State<HomePage> {
-  final List<Tugas> daftar = [];
-
-  Future<void> _bukaForm([int? i]) async {
+  Future<void> _bukaForm(BuildContext context, [Tugas? awal]) async {
+    final p = context.read<TugasProvider>();
     final hasil = await Navigator.push<Tugas>(
       context,
-      MaterialPageRoute(
-        builder: (_) => FormPage(awal: i == null ? null : daftar[i]),
-      ),
+      MaterialPageRoute(builder: (_) => FormPage(awal: awal)),
     );
     if (hasil == null) return;
-    setState(() => i == null ? daftar.add(hasil) : daftar[i] = hasil);
+    awal == null ? p.tambah(hasil) : p.ubah(hasil);
   }
 
   @override
   Widget build(BuildContext context) {
+    final p = context.watch<TugasProvider>();
     return Scaffold(
       appBar: AppBar(title: const Text('TugasKu')),
-      body: daftar.isEmpty
-          ? const Center(child: Text('Belum ada tugas'))
-          : ListView.builder(
-              itemCount: daftar.length,
-              itemBuilder: (_, i) {
-                final t = daftar[i];
-                return ListTile(
-                  leading: Checkbox(
-                    value: t.selesai,
-                    onChanged: (v) =>
-                        setState(() => daftar[i] = t.copyWith(selesai: v)),
-                  ),
-                  title: Text(t.judul),
-                  subtitle: Text(t.deskripsi),
-                  onTap: () => _bukaForm(i),
-                  trailing: IconButton(
-                    icon: const Icon(Icons.delete),
-                    onPressed: () => setState(() => daftar.removeAt(i)),
-                  ),
-                );
-              },
-            ),
-      floatingActionButton: FloatingActionButton(
-        onPressed: _bukaForm,
-        child: const Icon(Icons.add),
-      ),
+      body: switch (p.status) {
+        Status.initial ||
+        Status.loading => const Center(child: CircularProgressIndicator()),
+        Status.error => Center(
+          child: TextButton(
+            onPressed: p.muat,
+            child: const Text('Gagal memuat. Coba lagi'),
+          ),
+        ),
+        Status.success =>
+          p.daftar.isEmpty
+              ? const Center(child: Text('Belum ada tugas'))
+              : ListView.builder(
+                  itemCount: p.daftar.length,
+                  itemBuilder: (_, i) {
+                    final t = p.daftar[i];
+                    return ListTile(
+                      leading: Checkbox(
+                        value: t.selesai,
+                        onChanged: (v) => p.ubah(t.copyWith(selesai: v)),
+                      ),
+                      title: Text(t.judul),
+                      subtitle: Text(t.deskripsi),
+                      onTap: () => _bukaForm(context, t),
+                      trailing: IconButton(
+                        icon: const Icon(Icons.delete),
+                        onPressed: () => p.hapus(t.id),
+                      ),
+                    );
+                  },
+                ),
+      },
+      floatingActionButton: p.status == Status.success
+          ? FloatingActionButton(
+              onPressed: () => _bukaForm(context),
+              child: const Icon(Icons.add),
+            )
+          : null,
     );
   }
 }
